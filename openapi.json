@@ -1,0 +1,455 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Nexent 12306 Train Search API",
+    "description": "为 Nexent 智能体提供 12306 实时火车班次查询工具。",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "健康检查",
+        "description": "检查火车查询服务是否正常运行",
+        "operationId": "health_check",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/search_train": {
+      "post": {
+        "summary": "查询火车出行方案",
+        "description": "优先查询直达火车；如果没有直达，则自动返回符合中转间隔规则的中转方案",
+        "operationId": "search_train",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrainSearchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchTravelPlanResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HealthResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "服务状态，正常时返回 ok"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "健康检查响应",
+        "description": "服务健康状态响应。",
+        "examples": [
+          {
+            "status": "ok"
+          }
+        ]
+      },
+      "SearchQueryInfo": {
+        "properties": {
+          "from_city": {
+            "type": "string",
+            "title": "From City",
+            "description": "用户输入的出发城市或车站"
+          },
+          "to_city": {
+            "type": "string",
+            "title": "To City",
+            "description": "用户输入的到达城市或车站"
+          },
+          "date": {
+            "type": "string",
+            "title": "Date",
+            "description": "出发日期"
+          },
+          "only_high_speed": {
+            "type": "boolean",
+            "title": "Only High Speed",
+            "description": "是否只返回 G/D/C 开头车次"
+          },
+          "resolved_from_station": {
+            "type": "string",
+            "title": "Resolved From Station",
+            "description": "解析后的出发站名"
+          },
+          "resolved_to_station": {
+            "type": "string",
+            "title": "Resolved To Station",
+            "description": "解析后的到达站名"
+          },
+          "from_station_code": {
+            "type": "string",
+            "title": "From Station Code",
+            "description": "12306 出发站编码"
+          },
+          "to_station_code": {
+            "type": "string",
+            "title": "To Station Code",
+            "description": "12306 到达站编码"
+          }
+        },
+        "type": "object",
+        "required": [
+          "from_city",
+          "to_city",
+          "date",
+          "only_high_speed",
+          "resolved_from_station",
+          "resolved_to_station",
+          "from_station_code",
+          "to_station_code"
+        ],
+        "title": "SearchQueryInfo",
+        "description": "查询条件和站点解析结果。"
+      },
+      "SearchTravelPlanResponse": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "description": "是否查询到直达或合适中转方案"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type",
+            "description": "结果类型：direct、transfer 或 none"
+          },
+          "query": {
+            "$ref": "#/components/schemas/SearchQueryInfo",
+            "description": "查询条件和站点编码解析结果"
+          },
+          "direct": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TrainInfo"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direct",
+            "description": "直达车列表；中转结果时为 null"
+          },
+          "plans": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TransferPlan"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plans",
+            "description": "中转方案列表；直达结果时为 null"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "description": "结果说明"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "type",
+          "query",
+          "message"
+        ],
+        "title": "火车出行方案响应",
+        "description": "统一返回直达或中转火车出行方案，适合作为智能体主查询工具。",
+        "examples": [
+          {
+            "message": "未找到直达列车，已返回中转方案。",
+            "plans": [],
+            "query": {
+              "date": "2026-05-28",
+              "from_city": "乌鲁木齐",
+              "from_station_code": "WAR",
+              "only_high_speed": false,
+              "resolved_from_station": "乌鲁木齐",
+              "resolved_to_station": "海口",
+              "to_city": "海口",
+              "to_station_code": "VUQ"
+            },
+            "success": true,
+            "type": "transfer"
+          }
+        ]
+      },
+      "TrainInfo": {
+        "properties": {
+          "train_code": {
+            "type": "string",
+            "title": "Train Code",
+            "description": "车次号，例如 G1339"
+          },
+          "from_station": {
+            "type": "string",
+            "title": "From Station",
+            "description": "本次查询的出发站"
+          },
+          "to_station": {
+            "type": "string",
+            "title": "To Station",
+            "description": "本次查询的到达站"
+          },
+          "start_time": {
+            "type": "string",
+            "title": "Start Time",
+            "description": "出发时间"
+          },
+          "arrive_time": {
+            "type": "string",
+            "title": "Arrive Time",
+            "description": "到达时间"
+          },
+          "duration": {
+            "type": "string",
+            "title": "Duration",
+            "description": "历时"
+          },
+          "business_seat": {
+            "type": "string",
+            "title": "Business Seat",
+            "description": "商务座/特等座余票"
+          },
+          "first_class": {
+            "type": "string",
+            "title": "First Class",
+            "description": "一等座余票"
+          },
+          "second_class": {
+            "type": "string",
+            "title": "Second Class",
+            "description": "二等座余票"
+          },
+          "soft_sleeper": {
+            "type": "string",
+            "title": "Soft Sleeper",
+            "description": "软卧余票"
+          },
+          "hard_sleeper": {
+            "type": "string",
+            "title": "Hard Sleeper",
+            "description": "硬卧余票"
+          },
+          "hard_seat": {
+            "type": "string",
+            "title": "Hard Seat",
+            "description": "硬座余票"
+          },
+          "no_seat": {
+            "type": "string",
+            "title": "No Seat",
+            "description": "无座余票"
+          },
+          "raw": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Raw",
+            "description": "12306 原始字段，便于排查和扩展"
+          }
+        },
+        "type": "object",
+        "required": [
+          "train_code",
+          "from_station",
+          "to_station",
+          "start_time",
+          "arrive_time",
+          "duration",
+          "business_seat",
+          "first_class",
+          "second_class",
+          "soft_sleeper",
+          "hard_sleeper",
+          "hard_seat",
+          "no_seat",
+          "raw"
+        ],
+        "title": "TrainInfo",
+        "description": "单趟列车信息。"
+      },
+      "TrainSearchRequest": {
+        "properties": {
+          "from_city": {
+            "type": "string",
+            "title": "From City",
+            "description": "出发城市或车站名，例如：重庆、重庆北"
+          },
+          "to_city": {
+            "type": "string",
+            "title": "To City",
+            "description": "到达城市或车站名，例如：上海、上海虹桥"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date",
+            "description": "出发日期，格式：YYYY-MM-DD"
+          },
+          "only_high_speed": {
+            "type": "boolean",
+            "title": "Only High Speed",
+            "description": "是否只保留 G/D/C 开头车次",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "from_city",
+          "to_city",
+          "date"
+        ],
+        "title": "火车班次查询请求",
+        "description": "根据出发城市、到达城市、出发日期和是否只看高铁来查询 12306 实时班次。",
+        "examples": [
+          {
+            "date": "2026-05-28",
+            "from_city": "重庆",
+            "only_high_speed": false,
+            "to_city": "上海"
+          }
+        ]
+      },
+      "TransferPlan": {
+        "properties": {
+          "transfer_city": {
+            "type": "string",
+            "title": "Transfer City",
+            "description": "中转城市"
+          },
+          "train_1": {
+            "$ref": "#/components/schemas/TrainInfo",
+            "description": "第一段车次"
+          },
+          "train_2": {
+            "$ref": "#/components/schemas/TrainInfo",
+            "description": "第二段车次"
+          },
+          "total_duration": {
+            "type": "string",
+            "title": "Total Duration",
+            "description": "总耗时，格式 HH:MM"
+          },
+          "transfer_wait": {
+            "type": "string",
+            "title": "Transfer Wait",
+            "description": "中转等待时间，格式 HH:MM"
+          }
+        },
+        "type": "object",
+        "required": [
+          "transfer_city",
+          "train_1",
+          "train_2",
+          "total_duration",
+          "transfer_wait"
+        ],
+        "title": "TransferPlan",
+        "description": "中转方案。"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}
